@@ -81,7 +81,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             <>
               <section className="pay-step">
                 <h3 className="m0"><span className="pay-n">1</span>Pay {inr(b.amount)} by UPI</h3>
-                <UpiPayButton qrSrc={`/bookings/${id}/qr`} pa={UPI.pa} amount={b.amount} no={b.no} editable />
+                <UpiPayButton qrSrc={`/bookings/${id}/qr`} pa={UPI.pa} pn={UPI.pn} amount={b.amount} no={b.no} editable />
                 <PayOnline id={id} from="staff" />
                 <div className="pay-send">
                   <span className="muted">Household not here?</span>

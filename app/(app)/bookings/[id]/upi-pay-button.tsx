@@ -2,32 +2,29 @@
 
 import { useState } from "react";
 
-// Launch the app itself (no payment link: web upi:// links get declined). Android only; Chrome sends to Play Store if missing.
-const APPS = [
-  ["GPay", "com.google.android.apps.nbu.paisa.user"],
-  ["PhonePe", "com.phonepe.app"],
-  ["Paytm", "net.one97.paytm"],
-] as const;
-const launch = (pkg: string) => `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pkg};end`;
+/** UPI apps cap a shared / gallery QR to this trust ID at under ₹2,000 per payment (seen Nov 2026): no Share above it. */
+const SHARE_LIMIT = 2000;
 
 /**
  * UPI QR for a booking (amount + booking number inside). Share sends the image to GPay / PhonePe (read as a scan);
- * Copy UPI ID then offers the UPI apps, for apps that can't take a shared image (Paytm).
+ * Copy UPI ID copies it, then opens the phone's UPI app chooser (bare upi://pay link, no amount): if the app declines
+ * the prefilled payee, the payer still has the ID to paste under "Pay to UPI ID".
  * editable: staff demo, amount can be changed (qrSrc?am=); the public pay page passes false.
  */
-export function UpiPayButton({ qrSrc, pa, amount, no, editable }: { qrSrc: string; pa: string; amount: number; no: string; editable?: boolean }) {
+export function UpiPayButton({ qrSrc, pa, pn, amount, no, editable }: { qrSrc: string; pa: string; pn: string; amount: number; no: string; editable?: boolean }) {
   const [am, setAm] = useState(String(amount));
   const valid = Number(am) > 0 && Number(am) <= 100000;
   const pay = editable && valid ? Number(am) : amount;
   const src = pay === amount ? qrSrc : `${qrSrc}?am=${pay}`;
   const rs = `₹${pay.toLocaleString("en-IN")}`;
   const [msg, setMsg] = useState("");
-  const [apps, setApps] = useState(false);
+  const canShare = pay < SHARE_LIMIT;
 
   const copy = () =>
     (navigator.clipboard?.writeText(pa) ?? Promise.reject()).then(() => true, () => false).then((ok) => {
-      setApps(true); // offer the apps even if copying failed: the ID is in the message to type
-      setMsg(ok ? `${pa} copied. Open your UPI app, choose "Pay to UPI ID", paste, pay ${rs}, note ${no}.` : `Pay ${rs} to UPI ID ${pa}, note ${no}.`);
+      setMsg(ok ? `${pa} copied. In your UPI app pay ${rs} with note ${no}; if it asks, choose "Pay to UPI ID" and paste.` : `Pay ${rs} to UPI ID ${pa}, note ${no}.`);
+      // Android shows its "Open with" list of UPI apps for upi:// links.
+      location.href = `upi://pay?pa=${encodeURIComponent(pa).replace(/%40/g, "@")}&pn=${encodeURIComponent(pn)}&cu=INR`;
     });
 
   async function share() {
@@ -47,14 +44,13 @@ export function UpiPayButton({ qrSrc, pa, amount, no, editable }: { qrSrc: strin
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="upi-qr" src={src} alt={`UPI QR to pay ${rs} for booking ${no}`} width={240} height={240} />
       <p className="muted m0 center">Scan with any UPI app. {rs} and note {no} are filled in.<br />UPI ID: {pa}</p>
-      <button type="button" className="btn primary" onClick={share}>Share QR to UPI app</button>
-      <span className="pay-or" aria-hidden="true">OR</span>
-      <button type="button" className="btn" onClick={copy}>Copy UPI ID</button>
-      {apps && (
-        <div className="upi-apps" role="group" aria-label="Open a UPI app">
-          {APPS.map(([name, pkg]) => <a key={pkg} className="btn" href={launch(pkg)}>{name}</a>)}
-        </div>
+      {canShare && (
+        <>
+          <button type="button" className="btn primary" onClick={share}>Share QR to UPI app</button>
+          <span className="pay-or" aria-hidden="true">OR</span>
+        </>
       )}
+      <button type="button" className={canShare ? "btn" : "btn primary"} onClick={copy}>Copy UPI ID &amp; open UPI app</button>
       {msg && <p className="alert notice m0" role="status">{msg}</p>}
       {editable && (
         <details className="upi-amount">

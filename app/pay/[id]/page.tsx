@@ -37,7 +37,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
           <>
             <section className="pay-step">
               <h3 className="m0"><span className="pay-n">1</span>Pay {inr(b.amount)} by UPI</h3>
-              <UpiPayButton qrSrc={`/pay/${id}/qr`} pa={UPI.pa} amount={b.amount} no={b.no} />
+              <UpiPayButton qrSrc={`/pay/${id}/qr`} pa={UPI.pa} pn={UPI.pn} amount={b.amount} no={b.no} />
               <PayOnline id={id} from="public" />
             </section>
             <section className="pay-step">
