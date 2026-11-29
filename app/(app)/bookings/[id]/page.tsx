@@ -6,7 +6,6 @@ import { getBooking, messageValues } from "@/lib/booking";
 import { rows } from "@/lib/data";
 import { db } from "@/lib/firebase-admin";
 import { displayStatus, fmt, inr, SLOT_LABEL } from "@/lib/format";
-import { mockPayments } from "@/lib/razorpay";
 import { requireUser } from "@/lib/session";
 import type { Booking, Cancellation } from "@/lib/types";
 import { Badge, Msg, type SP } from "@/lib/ui";
@@ -14,6 +13,7 @@ import { Submit } from "@/lib/submit";
 import { fileHref } from "@/lib/b2";
 import { PaidWatcher } from "./paid-watcher";
 import { UpiPayButton } from "./upi-pay-button";
+import { ProofForm, ProofView } from "./proof-form";
 import { UPI } from "@/lib/upi";
 
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "");
@@ -44,7 +44,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const rejected = b.rejectReason !== undefined;
   const steps: [string, string | undefined][] = b.proof ? [
     ["Booking created, venue on hold", b.createdAt],
-    [`UPI payment screenshot uploaded by ${b.proof.by}`, b.proof.at],
+    [`UPI payment ${b.proof.utr ? `UTR ${b.proof.utr}` : "screenshot"} sent by ${b.proof.by}`, b.proof.at],
     [rejected ? "Payment rejected by Admin, venue released" : "Payment approved by Admin", rejected ? at("booking.payment_reject") : b.payment?.paidAt],
     [rejected ? "Household told (WhatsApp or SMS)" : `Invoice ${b.receiptNo ?? ""} sent (WhatsApp or SMS)`, rejected ? at("whatsapp.rejected", "sms.rejected") : at("whatsapp.confirmed", "sms.confirmed")],
   ] : [
@@ -81,31 +81,24 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             <>
               <section className="pay-step">
                 <h3 className="m0"><span className="pay-n">1</span>Pay {inr(b.amount)} by UPI</h3>
-                <p className="muted m0">Household scans with any UPI app (Google Pay, PhonePe, Paytm).</p>
-                <UpiPayButton id={id} pa={UPI.pa} amount={b.amount} no={b.no} />
-                <span className="pay-or" aria-hidden="true">OR</span>
-                <form action={resendLink} className="pay-link"><input type="hidden" name="id" value={id} /><Submit className="btn btn-icon"><Icon name="send" />{b.payment ? "Resend pay link on WhatsApp" : "Send pay link on WhatsApp"}</Submit></form>
+                <UpiPayButton qrSrc={`/bookings/${id}/qr`} pa={UPI.pa} amount={b.amount} no={b.no} editable />
+                <div className="pay-send">
+                  <span className="muted">Household not here?</span>
+                  <form action={resendLink}><input type="hidden" name="id" value={id} /><Submit className="btn btn-icon"><Icon name="send" />Send pay link on {b.household.whatsappConsent ? "WhatsApp" : "SMS"}</Submit></form>
+                </div>
               </section>
               <section className="pay-step">
-                <h3 className="m0"><span className="pay-n">2</span>Upload the payment screenshot</h3>
-                <form action={uploadPaymentProof} className="stack">
-                  <input type="hidden" name="id" value={id} />
-                  <label>Screenshot of the UPI payment<input type="file" name="proof" accept="image/*" required /></label>
-                  <Submit className="btn primary btn-icon"><Icon name="check" />Upload screenshot</Submit>
-                </form>
+                <h3 className="m0"><span className="pay-n">2</span>Send payment proof</h3>
+                <ProofForm id={id} action={uploadPaymentProof} />
               </section>
+              <p className="muted m0">Unpaid holds expire at {hm(b.holdUntil)} and the venue is released.</p>
               {canAct && <div><form action={releaseBooking}><input type="hidden" name="id" value={id} /><Submit className="btn danger btn-icon"><Icon name="x" />Cancel &amp; release</Submit></form></div>}
-              {b.payment && <label>Payment link (copy)<input readOnly value={b.payment.url} /></label>}
-              {mockPayments && b.payment && <p className="muted m0">Mock mode — <a href={b.payment.url}>open mock checkout</a></p>}
-              {!b.household.whatsappConsent && <p className="alert warn m0">No WhatsApp consent: the link goes by SMS instead.</p>}
-              <p className="alert info m0">If payment is not made in time, the booking expires and the venue is released for others.</p>
             </>
           )}
           {status === "Awaiting approval" && (
             <>
-              <p className="alert info m0">Screenshot uploaded. The venue stays held until Admin approves the payment.</p>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <a href={fileHref(b.proof!.url)} target="_blank" rel="noreferrer"><img className="proof-img" src={fileHref(b.proof!.url)} alt="Payment screenshot" /></a>
+              <p className="alert info m0">Payment proof received. The venue stays held until Admin approves the payment.</p>
+              <ProofView proof={b.proof!} />
               {user.role === "admin" ? (
                 <form action={decidePaymentAction} className="stack">
                   <input type="hidden" name="id" value={id} />
@@ -116,11 +109,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                   </div>
                 </form>
               ) : (
-                <form action={uploadPaymentProof} className="row items-end">
-                  <input type="hidden" name="id" value={id} />
-                  <label>Wrong screenshot? Upload again<input type="file" name="proof" accept="image/*" required /></label>
-                  <Submit className="btn btn-icon"><Icon name="refresh" />Replace</Submit>
-                </form>
+                <details>
+                  <summary>Wrong UTR or screenshot? Send again</summary>
+                  <ProofForm id={id} action={uploadPaymentProof} label="Replace" />
+                </details>
               )}
             </>
           )}

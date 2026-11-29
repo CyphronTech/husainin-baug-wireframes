@@ -201,9 +201,12 @@ async function confirmPaid(ref: DocumentReference, paymentId: string, method: st
 }
 
 /** WhatsApp template values per message; the booking page renders its message previews from the same function. */
+/** Public pay page sent on WhatsApp: UPI QR + proof upload, no login. The random doc id makes it unguessable. */
+export const payUrl = (id: string) => `${process.env.APP_URL}/pay/${id}`;
+
 export function messageValues(b: Booking, template: Template, refund?: number) {
   const base = [b.household.name, b.no, summary(b.items), inr(b.amount)];
-  if (template === "hold") return [...base, String(HOLD_MINUTES), b.payment?.url ?? ""];
+  if (template === "hold") return [...base, String(HOLD_MINUTES), payUrl(b.id)];
   if (template === "confirmed") return [...base, b.receiptUrl ?? ""];
   if (template === "rejected") return [...base.slice(0, 3), b.rejectReason || "—"];
   if (template === "reminder") return [...base.slice(0, 3), dmy(firstDate(b)), String(daysUntil(firstDate(b)))];
@@ -272,7 +275,7 @@ export async function cancelPending(user: AppUser, bookingId: string) {
 const UNTIL_DECIDED = "9999-12-31T23:59:59.999Z";
 
 /** UPI QR payment: store the screenshot and keep the slots held until Admin approves or rejects. Re-upload replaces it. */
-export async function attachProof(user: AppUser, bookingId: string, proof: NonNullable<Booking["proof"]>) {
+export async function attachProof(user: Pick<AppUser, "uid" | "name"> | null, bookingId: string, proof: NonNullable<Booking["proof"]>) {
   const venues = await getVenues();
   await db.runTransaction(async (tx) => {
     const ref = db.doc(`bookings/${bookingId}`);
@@ -282,7 +285,7 @@ export async function attachProof(user: AppUser, bookingId: string, proof: NonNu
     const locks = await tx.getAll(...itemLockRefs(b.items, venues));
     locks.filter((l) => l.exists && l.data()!.refId === bookingId).forEach((l) => tx.update(l.ref, { holdUntil: UNTIL_DECIDED }));
     tx.update(ref, { proof, awaitingApproval: true, holdUntil: UNTIL_DECIDED });
-    audit(tx, user, "booking.proof", { bookingId, url: proof.url });
+    audit(tx, user, "booking.proof", { bookingId, url: proof.url ?? null, utr: proof.utr ?? null });
   });
 }
 
@@ -292,7 +295,7 @@ export async function decidePayment(admin: AppUser, bookingId: string, approve: 
   if (approve) {
     const b = (await ref.get()).data() as Booking | undefined;
     if (!b?.awaitingApproval || b.status !== "pending") throw new Error("No payment waiting for approval");
-    return confirmPaid(ref, "UPI screenshot", "upi", admin);
+    return confirmPaid(ref, b.proof?.utr ? `UTR ${b.proof.utr}` : "UPI screenshot", "upi", admin);
   }
   const venues = await getVenues();
   const booking = await db.runTransaction(async (tx) => {
