@@ -504,4 +504,7 @@ dialog.paid-pop::backdrop { background: rgb(0 0 0 / 0.55); }
 .pay-send { justify-self: stretch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .pay-step > form, .pay-step > details { justify-self: stretch; min-width: 0; }
 .pay-step input { min-width: 0; max-width: 100%; }
+.pay-online { justify-self: stretch; display: grid; gap: .35rem; }
+.pay-online .btn { width: 100%; }
+.pay-online .muted { font-size: .85rem; text-align: center; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }

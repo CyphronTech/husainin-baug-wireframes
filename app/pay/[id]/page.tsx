@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { submitPaymentProofPublic } from "@/app/actions";
 import { UpiPayButton } from "@/app/(app)/bookings/[id]/upi-pay-button";
-import { ProofForm } from "@/app/(app)/bookings/[id]/proof-form";
+import { PayOnline, ProofForm } from "@/app/(app)/bookings/[id]/proof-form";
 import { getBooking } from "@/lib/booking";
 import { displayStatus, fmt, inr } from "@/lib/format";
 import { Msg, type SP } from "@/lib/ui";
@@ -38,9 +38,10 @@ export default async function PayPage({ params, searchParams }: { params: Promis
             <section className="pay-step">
               <h3 className="m0"><span className="pay-n">1</span>Pay {inr(b.amount)} by UPI</h3>
               <UpiPayButton qrSrc={`/pay/${id}/qr`} pa={UPI.pa} amount={b.amount} no={b.no} />
+              <PayOnline id={id} from="public" />
             </section>
             <section className="pay-step">
-              <h3 className="m0"><span className="pay-n">2</span>Send payment proof</h3>
+              <h3 className="m0"><span className="pay-n">2</span>Paid by UPI? Send proof</h3>
               <ProofForm id={id} action={submitPaymentProofPublic} />
             </section>
             <p className="muted m0">Please pay before {hm(b.holdUntil)}. After that the venue is released.</p>

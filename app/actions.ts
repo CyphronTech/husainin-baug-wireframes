@@ -9,7 +9,7 @@ import { invalidate, readSectors as getSectors, readVenues as getVenues } from "
 import { db } from "@/lib/firebase-admin";
 import { dateToIso } from "@/lib/misri";
 import { b2Enabled, uploadPublic } from "@/lib/b2";
-import { mockPayments } from "@/lib/razorpay";
+import { createPaymentLink, mockPayments } from "@/lib/razorpay";
 import { endSession, requireAdmin, requireUser, startSession } from "@/lib/session";
 import { EXPENSE_CATEGORIES, slotFromCells, type AppUser, type Block, type Booking, type Household, type Slot } from "@/lib/types";
 
@@ -142,6 +142,25 @@ async function proofFrom(f: FormData, id: string, by: string) {
     proof.name = file!.name;
   }
   return proof;
+}
+
+/**
+ * Card / net banking: open the booking's Razorpay Payment Link (created once). Its webhook confirms the booking, no proof.
+ * Live keys only: mock checkout marks bookings paid without money, so it must never be reachable from the public page.
+ */
+export async function payOnline(f: FormData) {
+  const id = s(f, "id");
+  const back = s(f, "from") === "staff" ? `/bookings/${id}` : `/pay/${id}`;
+  await run(back, async () => {
+    if (mockPayments) throw new Error("Card / net banking is not available yet. Please pay by UPI.");
+    const b = /^[\w-]{10,40}$/.test(id) ? await getBooking(id) : null;
+    if (!b) throw new Error("Booking not found");
+    if (displayStatus(b) !== "On hold") throw new Error("This booking is no longer waiting for payment");
+    if (b.payment?.url) return b.payment.url;
+    const link = await createPaymentLink(b);
+    await db.doc(`bookings/${id}`).update({ payment: { linkId: link.id, url: link.url } });
+    return link.url;
+  });
 }
 
 const PROOF_SENT = "Payment details sent. The venue stays held until Admin approves the payment.";
