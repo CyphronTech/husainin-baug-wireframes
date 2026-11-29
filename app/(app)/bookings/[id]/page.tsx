@@ -13,7 +13,7 @@ import { Submit } from "@/lib/submit";
 import { fileHref } from "@/lib/b2";
 import { PaidWatcher } from "./paid-watcher";
 import { UpiPayButton } from "./upi-pay-button";
-import { ProofForm, ProofView } from "./proof-form";
+import { PayOnline, ProofForm, ProofView } from "./proof-form";
 import { UPI } from "@/lib/upi";
 
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "");
@@ -82,13 +82,14 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
               <section className="pay-step">
                 <h3 className="m0"><span className="pay-n">1</span>Pay {inr(b.amount)} by UPI</h3>
                 <UpiPayButton qrSrc={`/bookings/${id}/qr`} pa={UPI.pa} amount={b.amount} no={b.no} editable />
+                <PayOnline id={id} from="staff" />
                 <div className="pay-send">
                   <span className="muted">Household not here?</span>
                   <form action={resendLink}><input type="hidden" name="id" value={id} /><Submit className="btn btn-icon"><Icon name="send" />Send pay link on {b.household.whatsappConsent ? "WhatsApp" : "SMS"}</Submit></form>
                 </div>
               </section>
               <section className="pay-step">
-                <h3 className="m0"><span className="pay-n">2</span>Send payment proof</h3>
+                <h3 className="m0"><span className="pay-n">2</span>Paid by UPI? Send proof</h3>
                 <ProofForm id={id} action={uploadPaymentProof} />
               </section>
               <p className="muted m0">Unpaid holds expire at {hm(b.holdUntil)} and the venue is released.</p>
