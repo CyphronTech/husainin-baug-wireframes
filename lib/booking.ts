@@ -12,6 +12,8 @@ import type { AppUser, Block, Booking, Cancellation, DayEvent, Item, Lock, Slot,
 // Longer ranges → split into several rows (or batch the lock writes outside the transaction).
 const MAX_DAYS = 60;
 export const HOLD_MINUTES = 10;
+/** Sending the pay link (re)starts the hold at this length: the household needs time to open it, pay and send proof. */
+export const PAY_LINK_MINUTES = 15;
 
 export function datesBetween(from: string, to: string) {
   const out: string[] = [];
@@ -206,7 +208,7 @@ export const payUrl = (id: string) => `${process.env.APP_URL}/pay/${id}`;
 
 export function messageValues(b: Booking, template: Template, refund?: number) {
   const base = [b.household.name, b.no, summary(b.items), inr(b.amount)];
-  if (template === "hold") return [...base, String(HOLD_MINUTES), payUrl(b.id)];
+  if (template === "hold") return [...base, String(PAY_LINK_MINUTES), payUrl(b.id)];
   if (template === "confirmed") return [...base, b.receiptUrl ?? ""];
   if (template === "rejected") return [...base.slice(0, 3), b.rejectReason || "—"];
   if (template === "reminder") return [...base.slice(0, 3), dmy(firstDate(b)), String(daysUntil(firstDate(b)))];
@@ -268,6 +270,25 @@ export async function cancelPending(user: AppUser, bookingId: string) {
     locks.filter((l) => l.exists && l.data()!.refId === bookingId).forEach((l) => tx.delete(l.ref));
     tx.update(ref, { status: "cancelled" });
     audit(tx, user, "booking.release", { bookingId });
+  });
+}
+
+/** Live hold → PAY_LINK_MINUTES from now (never shortened), on the booking and its locks. Returns the new holdUntil. */
+export async function extendHold(user: AppUser, bookingId: string) {
+  const venues = await getVenues();
+  return db.runTransaction(async (tx) => {
+    const ref = db.doc(`bookings/${bookingId}`);
+    const b = { id: bookingId, ...(await tx.get(ref)).data() } as Booking;
+    const now = new Date().toISOString();
+    if (b.status !== "pending" || b.awaitingApproval || b.holdUntil < now) throw new Error("Hold has expired — create a new booking");
+    const until = new Date(Date.now() + PAY_LINK_MINUTES * 60_000).toISOString();
+    if (until <= b.holdUntil) return b.holdUntil;
+    // Hold still live, so every lock is still ours.
+    const locks = await tx.getAll(...itemLockRefs(b.items, venues));
+    locks.filter((l) => l.exists && l.data()!.refId === bookingId).forEach((l) => tx.update(l.ref, { holdUntil: until }));
+    tx.update(ref, { holdUntil: until });
+    audit(tx, user, "booking.hold_extended", { bookingId, until });
+    return until;
   });
 }
 
