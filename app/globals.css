@@ -494,3 +494,14 @@ dialog.paid-pop::backdrop { background: rgb(0 0 0 / 0.55); }
 .pay-or::before, .pay-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .pay-link { justify-self: center; }
 .btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+.pay-step, .upi-pay { min-width: 0; } /* grid items: let long text wrap instead of widening the card */
+.upi-pay { display: grid; gap: .75rem; justify-self: stretch; }
+.upi-pay > .btn { width: 100%; }
+.upi-pay .center { text-align: center; }
+.upi-apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.upi-apps .btn { padding-inline: .5rem; min-height: 44px; }
+.upi-amount summary, .pay-step details summary { cursor: pointer; color: var(--muted-fg); font-size: .9rem; min-height: 44px; display: flex; align-items: center; }
+.pay-send { justify-self: stretch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.pay-step > form, .pay-step > details { justify-self: stretch; min-width: 0; }
+.pay-step input { min-width: 0; max-width: 100%; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }

@@ -9,9 +9,9 @@ import { invalidate, readSectors as getSectors, readVenues as getVenues } from "
 import { db } from "@/lib/firebase-admin";
 import { dateToIso } from "@/lib/misri";
 import { b2Enabled, uploadPublic } from "@/lib/b2";
-import { createPaymentLink, mockPayments } from "@/lib/razorpay";
+import { mockPayments } from "@/lib/razorpay";
 import { endSession, requireAdmin, requireUser, startSession } from "@/lib/session";
-import { EXPENSE_CATEGORIES, slotFromCells, type AppUser, type Block, type Household, type Slot } from "@/lib/types";
+import { EXPENSE_CATEGORIES, slotFromCells, type AppUser, type Block, type Booking, type Household, type Slot } from "@/lib/types";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const n = (f: FormData, k: string) => (s(f, k) === "" ? undefined : Number(s(f, k)));
@@ -102,15 +102,10 @@ export async function bookFromWizard(f: FormData) {
   });
 }
 
-/** Payment link: create once, then (re)send on WhatsApp while the hold is live. */
+/** (Re)send the public pay page (/pay/{id}: UPI QR + proof upload, no login) on WhatsApp while the hold is live. */
 async function sendLink(id: string) {
-  let b = (await getBooking(id))!;
+  const b = (await getBooking(id))!;
   if (displayStatus(b) !== "On hold") throw new Error("Hold has expired — create a new booking");
-  if (!b.payment) {
-    const link = await createPaymentLink(b);
-    await db.doc(`bookings/${id}`).update({ payment: { linkId: link.id, url: link.url } });
-    b = { ...b, payment: { linkId: link.id, url: link.url } };
-  }
   await notify(b, "hold");
 }
 
@@ -130,20 +125,45 @@ export async function resendLink(f: FormData) {
   });
 }
 
-/** UPI QR payment: staff upload the household's payment screenshot; Admin then approves or rejects it. */
+/** UPI payment proof from the form: 12-digit UTR and/or screenshot (at least one). Uploads the screenshot. */
+async function proofFrom(f: FormData, id: string, by: string) {
+  const utr = s(f, "utr").replace(/\s+/g, "");
+  const file = f.get("proof") as File | null;
+  const hasFile = !!file?.size;
+  if (!utr && !hasFile) throw new Error("Enter the 12-digit UTR or attach the payment screenshot");
+  if (utr && !/^\d{12}$/.test(utr)) throw new Error("UTR must be 12 digits (UPI app: payment details → UTR / UPI Ref No.)");
+  const proof: NonNullable<Booking["proof"]> = { ...(utr && { utr }), at: new Date().toISOString(), by };
+  if (hasFile) {
+    if (!file!.type.startsWith("image/")) throw new Error("The screenshot must be a photo or image");
+    if (file!.size > 10 * 1024 * 1024) throw new Error("Screenshot must be under 10 MB");
+    if (!b2Enabled()) throw new Error("Screenshot upload needs the B2 keys in .env.local");
+    // shortcut: same public B2 bucket as receipts and bills; the path holds the random booking id, so it can't be guessed.
+    proof.url = await uploadPublic(`payments/${id}/${Date.now()}-${file!.name.replace(/[^\w.-]+/g, "_")}`, Buffer.from(await file!.arrayBuffer()), file!.type);
+    proof.name = file!.name;
+  }
+  return proof;
+}
+
+const PROOF_SENT = "Payment details sent. The venue stays held until Admin approves the payment.";
+
+/** UPI QR payment: staff send the household's UTR or screenshot; Admin then approves or rejects it. */
 export async function uploadPaymentProof(f: FormData) {
   const id = s(f, "id");
   const user = await requireUser();
   await run(`/bookings/${id}`, async () => {
     await scoped(user, id);
-    const file = f.get("proof") as File | null;
-    if (!file || !file.size) throw new Error("Choose the payment screenshot");
-    if (!file.type.startsWith("image/")) throw new Error("The screenshot must be a photo or image");
-    if (!b2Enabled()) throw new Error("Screenshot upload needs the B2 keys in .env.local");
-    // shortcut: same public B2 bucket as receipts and bills; the path holds the random booking id, so it can't be guessed.
-    const url = await uploadPublic(`payments/${id}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`, Buffer.from(await file.arrayBuffer()), file.type);
-    await attachProof(user, id, { url, name: file.name, at: new Date().toISOString(), by: user.name });
-    return `/bookings/${id}?msg=${encodeURIComponent("Screenshot uploaded. The venue stays held until Admin approves the payment.")}`;
+    await attachProof(user, id, await proofFrom(f, id, user.name));
+    return `/bookings/${id}?msg=${encodeURIComponent(PROOF_SENT)}`;
+  });
+}
+
+/** Same, from the public pay page: the household itself, no login. attachProof only accepts a live hold. */
+export async function submitPaymentProofPublic(f: FormData) {
+  const id = s(f, "id");
+  await run(`/pay/${id}`, async () => {
+    if (!/^[\w-]{10,40}$/.test(id) || !(await getBooking(id))) throw new Error("Booking not found");
+    await attachProof(null, id, await proofFrom(f, id, "Household (pay link)"));
+    return `/pay/${id}?msg=${encodeURIComponent(PROOF_SENT)}`;
   });
 }
 

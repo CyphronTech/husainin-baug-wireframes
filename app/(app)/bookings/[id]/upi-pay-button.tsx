@@ -2,50 +2,67 @@
 
 import { useState } from "react";
 
-/**
- * UPI QR for this booking: amount and "Booking <no>" are inside the QR, so the payer only confirms in the app.
- * Share sends the QR image to GPay / PhonePe (they read it as a scan; web upi:// links get declined).
- * Demo for now: the amount is editable so testers can pay a small amount.
- */
-export function UpiPayButton({ id, pa, amount, no }: { id: string; pa: string; amount: number; no: string }) {
-  const [am, setAm] = useState(String(amount));
-  const n = Number(am);
-  const valid = n > 0 && n <= 100000;
-  const pay = valid ? n : amount;
-  const src = `/bookings/${id}/qr${pay === amount ? "" : `?am=${pay}`}`;
-  const [shareMsg, setShareMsg] = useState("");
+// Launch the app itself (no payment link: web upi:// links get declined). Android only; Chrome sends to Play Store if missing.
+const APPS = [
+  ["GPay", "com.google.android.apps.nbu.paisa.user"],
+  ["PhonePe", "com.phonepe.app"],
+  ["Paytm", "net.one97.paytm"],
+] as const;
+const launch = (pkg: string) => `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pkg};end`;
 
-  async function shareQr() {
-    setShareMsg("");
-    // Copy first, inside the tap: apps that can't take a shared image (e.g. Paytm) can still pay to the pasted UPI ID.
-    const copied = await navigator.clipboard?.writeText(pa).then(() => true, () => false);
-    const fallback = copied ? `UPI ID ${pa} copied. If your app can't scan the shared QR, open it, choose "Pay to UPI ID", paste, and pay ₹${pay.toLocaleString("en-IN")} with note ${no}.` : `If your app can't scan the shared QR, pay ₹${pay.toLocaleString("en-IN")} to UPI ID ${pa}.`;
+/**
+ * UPI QR for a booking (amount + booking number inside). Share sends the image to GPay / PhonePe (read as a scan);
+ * Copy UPI ID then offers the UPI apps, for apps that can't take a shared image (Paytm).
+ * editable: staff demo, amount can be changed (qrSrc?am=); the public pay page passes false.
+ */
+export function UpiPayButton({ qrSrc, pa, amount, no, editable }: { qrSrc: string; pa: string; amount: number; no: string; editable?: boolean }) {
+  const [am, setAm] = useState(String(amount));
+  const valid = Number(am) > 0 && Number(am) <= 100000;
+  const pay = editable && valid ? Number(am) : amount;
+  const src = pay === amount ? qrSrc : `${qrSrc}?am=${pay}`;
+  const rs = `₹${pay.toLocaleString("en-IN")}`;
+  const [msg, setMsg] = useState("");
+  const [apps, setApps] = useState(false);
+
+  const copy = () =>
+    (navigator.clipboard?.writeText(pa) ?? Promise.reject()).then(() => true, () => false).then((ok) => {
+      setApps(true); // offer the apps even if copying failed: the ID is in the message to type
+      setMsg(ok ? `${pa} copied. Open your UPI app, choose "Pay to UPI ID", paste, pay ${rs}, note ${no}.` : `Pay ${rs} to UPI ID ${pa}, note ${no}.`);
+    });
+
+  async function share() {
+    setMsg("");
     try {
-      const blob = await fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("QR image missing"))));
+      const blob = await fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("QR not available"))));
       const file = new File([blob], `hussaini-baug-${no}.png`, { type: "image/png" });
-      if (!navigator.canShare?.({ files: [file] })) {
-        setShareMsg(`This browser can't share images. ${fallback}`);
-        return;
-      }
-      setShareMsg(fallback);
-      await navigator.share({ files: [file], title: `Pay booking ${no}`, text: `Pay ₹${pay.toLocaleString("en-IN")} for booking ${no}` });
+      if (!navigator.canShare?.({ files: [file] })) return setMsg("This browser can't share images. Use Copy UPI ID below.");
+      await navigator.share({ files: [file], title: `Pay booking ${no}`, text: `Pay ${rs} for booking ${no}` });
     } catch (e) {
-      setShareMsg((e as Error).name === "AbortError" ? fallback : `Could not share. ${fallback}`);
+      if ((e as Error).name !== "AbortError") setMsg(`Could not share (${(e as Error).message}). Use Copy UPI ID below.`);
     }
   }
 
   return (
-    <div className="stack">
+    <div className="upi-pay">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="upi-qr" src={src} alt={`UPI QR to pay ₹${pay.toLocaleString("en-IN")} for booking ${no}`} width={240} height={240} />
-      <label>Amount in QR (₹)
-        <input inputMode="decimal" value={am} onChange={(e) => setAm(e.target.value)} aria-invalid={!valid} />
-      </label>
-      {!valid && <p className="alert warn m0">Enter an amount above ₹0. The QR still shows ₹{amount.toLocaleString("en-IN")}.</p>}
-      <button type="button" className="btn primary" onClick={shareQr}>Share QR to UPI app</button>
-      <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(pa).then(() => setShareMsg(`Copied ${pa}. Paste it in your UPI app under "Pay to UPI ID".`), () => setShareMsg(`Could not copy. UPI ID: ${pa}`))}>Copy UPI ID ({pa})</button>
-      <p className="muted m0">Scan the QR, or share it to Google Pay / PhonePe. Amount and booking number are filled in.</p>
-      {shareMsg && <p className="alert warn m0" role="status">{shareMsg}</p>}
+      <img className="upi-qr" src={src} alt={`UPI QR to pay ${rs} for booking ${no}`} width={240} height={240} />
+      <p className="muted m0 center">Scan with any UPI app. {rs} and note {no} are filled in.<br />UPI ID: {pa}</p>
+      <button type="button" className="btn primary" onClick={share}>Share QR to UPI app</button>
+      <span className="pay-or" aria-hidden="true">OR</span>
+      <button type="button" className="btn" onClick={copy}>Copy UPI ID</button>
+      {apps && (
+        <div className="upi-apps" role="group" aria-label="Open a UPI app">
+          {APPS.map(([name, pkg]) => <a key={pkg} className="btn" href={launch(pkg)}>{name}</a>)}
+        </div>
+      )}
+      {msg && <p className="alert notice m0" role="status">{msg}</p>}
+      {editable && (
+        <details className="upi-amount">
+          <summary>Change amount (testing)</summary>
+          <label>Amount in QR (₹)<input inputMode="decimal" value={am} onChange={(e) => setAm(e.target.value)} aria-invalid={!valid} /></label>
+          {!valid && <p className="alert warn m0">Enter an amount above ₹0. The QR keeps ₹{amount.toLocaleString("en-IN")}.</p>}
+        </details>
+      )}
     </div>
   );
 }
