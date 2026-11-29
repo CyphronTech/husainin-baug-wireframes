@@ -3,7 +3,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { attachProof, audit, cancelPending, decidePayment, createBooking, decideCancellation, deleteBlock, getBooking, markPaid, notify, requestCancellation, roomType, saveBlock } from "@/lib/booking";
+import { attachProof, audit, cancelPending, extendHold, decidePayment, createBooking, decideCancellation, deleteBlock, getBooking, markPaid, notify, requestCancellation, roomType, saveBlock } from "@/lib/booking";
 import { displayStatus } from "@/lib/format";
 import { invalidate, readSectors as getSectors, readVenues as getVenues } from "@/lib/data";
 import { db } from "@/lib/firebase-admin";
@@ -102,11 +102,11 @@ export async function bookFromWizard(f: FormData) {
   });
 }
 
-/** (Re)send the public pay page (/pay/{id}: UPI QR + proof upload, no login) on WhatsApp while the hold is live. */
-async function sendLink(id: string) {
+/** (Re)send the public pay page (/pay/{id}: UPI QR + proof upload, no login) on WhatsApp while the hold is live; hold → 15 min. */
+async function sendLink(user: AppUser, id: string) {
   const b = (await getBooking(id))!;
   if (displayStatus(b) !== "On hold") throw new Error("Hold has expired — create a new booking");
-  await notify(b, "hold");
+  await notify({ ...b, holdUntil: await extendHold(user, id) }, "hold");
 }
 
 /** Sector users may only touch their own sector's bookings, whatever id they post. */
@@ -120,8 +120,8 @@ export async function resendLink(f: FormData) {
   const user = await requireUser(); // outside run(): its login redirect must not be caught there
   await run(`/bookings/${id}`, async () => {
     await scoped(user, id);
-    await sendLink(id);
-    return `/bookings/${id}?msg=${encodeURIComponent("Payment link sent on WhatsApp")}`;
+    await sendLink(user, id);
+    return `/bookings/${id}?msg=${encodeURIComponent("Payment link sent. The venue is held for 15 minutes.")}`;
   });
 }
 
