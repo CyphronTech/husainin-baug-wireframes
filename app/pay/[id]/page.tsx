@@ -47,7 +47,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
             <p className="muted m0">Please pay before {hm(b.holdUntil)}. After that the venue is released.</p>
           </>
         )}
-        {status === "Awaiting approval" && <p className="alert info m0">Payment details received. You will get a WhatsApp message once the office confirms the payment.</p>}
+        {status === "Awaiting approval" && <p className="alert info m0">Payment details received. Your booking is done. The office will send the confirmation and receipt on WhatsApp within {process.env.PAYMENT_CONFIRM_WITHIN || "24 hours"}.</p>}
         {b.status === "confirmed" && <p className="alert notice m0">Paid and confirmed. <Link href={`/r/${id}`}>View receipt</Link></p>}
         {status === "Expired" && <p className="alert warn m0">This booking hold has expired. Please contact the office.</p>}
         {b.status === "cancelled" && <p className="alert warn m0">This booking is cancelled{b.rejectReason ? `: ${b.rejectReason}` : ""}. Please contact the office.</p>}

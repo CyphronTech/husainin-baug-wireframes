@@ -47,8 +47,9 @@ npm run dev                       # terminal 2 → http://localhost:3000
   `requireUser()` / `requireAdmin()`. Sector users only get their own sector's booking details (`/bookings/[id]` 404s otherwise).
 - **Payments**: `lib/razorpay.ts`. With `RAZORPAY_KEY_ID` unset, links point to `/mock-pay/...`, which calls the same
   `markPaid()` the webhook does. Going live: set the 3 keys, add webhook `{APP_URL}/api/razorpay/webhook` for `payment_link.paid`.
-- **WhatsApp**: `lib/whatsapp.ts`, via MSG91. With `MSG91_AUTHKEY` unset, it logs to the console. Four
-  templates are needed (hold = payment link, confirmed = receipt PDF as a document header, cancelled, reminder). Variables are listed in the
+- **WhatsApp**: `lib/whatsapp.ts`, via MSG91. With `MSG91_AUTHKEY` unset, it logs to the console. Six
+  templates are needed (hold = payment link, confirmed = receipt PDF as a document header, cancelled, reminder, rejected,
+  received = UPI proof received, confirmation within `PAYMENT_CONFIRM_WITHIN`). Variables are listed in the
   file. Nothing is sent to households without WhatsApp consent (they get SMS instead).
 - **Booking reminders**: `POST /api/cron/reminders` sends the `reminder` template 5 days and again 2 days before a
   confirmed booking's first date. A free GitHub Actions schedule calls it daily at 10:00 IST

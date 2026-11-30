@@ -211,6 +211,7 @@ export function messageValues(b: Booking, template: Template, refund?: number) {
   if (template === "hold") return [...base, String(PAY_LINK_MINUTES), payUrl(b.id)];
   if (template === "confirmed") return [...base, b.receiptUrl ?? ""];
   if (template === "rejected") return [...base.slice(0, 3), b.rejectReason || "—"];
+  if (template === "received") return [...base, process.env.PAYMENT_CONFIRM_WITHIN || "24 hours"];
   if (template === "reminder") return [...base.slice(0, 3), dmy(firstDate(b)), String(daysUntil(firstDate(b)))];
   return [...base.slice(0, 3), refund ? inr(refund) : "—"];
 }

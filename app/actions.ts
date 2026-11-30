@@ -165,13 +165,18 @@ export async function payOnline(f: FormData) {
 
 const PROOF_SENT = "Payment details sent. The venue stays held until Admin approves the payment.";
 
-/** UPI QR payment: staff send the household's UTR or screenshot; Admin then approves or rejects it. */
+/** UPI QR payment: staff send the household's UTR or screenshot; Admin then approves or rejects it. An admin's own upload counts as approved. */
 export async function uploadPaymentProof(f: FormData) {
   const id = s(f, "id");
   const user = await requireUser();
   await run(`/bookings/${id}`, async () => {
     await scoped(user, id);
     await attachProof(user, id, await proofFrom(f, id, user.name));
+    if (user.role === "admin") {
+      await decidePayment(user, id, true, "");
+      return `/bookings/${id}?msg=${encodeURIComponent("Payment approved. Receipt sent to the household.")}`;
+    }
+    await notify((await getBooking(id))!, "received");
     return `/bookings/${id}?msg=${encodeURIComponent(PROOF_SENT)}`;
   });
 }
@@ -182,6 +187,7 @@ export async function submitPaymentProofPublic(f: FormData) {
   await run(`/pay/${id}`, async () => {
     if (!/^[\w-]{10,40}$/.test(id) || !(await getBooking(id))) throw new Error("Booking not found");
     await attachProof(null, id, await proofFrom(f, id, "Household (pay link)"));
+    await notify((await getBooking(id))!, "received");
     return `/pay/${id}?msg=${encodeURIComponent(PROOF_SENT)}`;
   });
 }
