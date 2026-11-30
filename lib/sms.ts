@@ -8,6 +8,7 @@ const TEMPLATES: Record<Template, string | undefined> = {
   cancelled: process.env.MSG91_SMS_TEMPLATE_CANCELLED,
   reminder: process.env.MSG91_SMS_TEMPLATE_REMINDER,
   rejected: process.env.MSG91_SMS_TEMPLATE_REJECTED,
+  received: process.env.MSG91_SMS_TEMPLATE_RECEIVED,
 };
 
 /** Never throws. Without MSG91 keys/templates it logs to the console (dev mock). */

@@ -24,6 +24,8 @@ const PREVIEW = {
   confirmed: ([, no, what, amt, url]: string[]) => [`Booking confirmed: ${no}`, `Payment of ${amt} received. ${what}.\nReceipt (PDF): ${url}\n— Hussaini Baug`],
   cancelled: ([name, no, what, refund]: string[]) => [`Booking cancelled: ${no}`, `Dear ${name}, your booking ${what} is cancelled. Refund: ${refund}.\n— Hussaini Baug`],
   reminder: ([name, no, what, date, days]: string[]) => [`Booking reminder: ${no}`, `Dear ${name}, your booking starts in ${days} days, on ${date}: ${what}.\n— Hussaini Baug`],
+  received: ([name, no, what, amt, within]: string[]) => [`Payment received: ${no}`, `Dear ${name}, we have received your UPI payment of ${amt} for ${what}. Your booking is done; the office will send the confirmation and receipt within ${within}.
+— Hussaini Baug`],
   rejected: ([name, no, what, reason]: string[]) => [`Booking not confirmed: ${no}`, `Dear ${name}, we could not verify your UPI payment for ${what}. Reason: ${reason}. The booking is cancelled; please contact the office.\n— Hussaini Baug`],
 };
 
@@ -45,6 +47,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const steps: [string, string | undefined][] = b.proof ? [
     ["Booking created, venue on hold", b.createdAt],
     [`UPI payment ${b.proof.utr ? `UTR ${b.proof.utr}` : "screenshot"} sent by ${b.proof.by}`, b.proof.at],
+    ["Household told payment received (WhatsApp or SMS)", at("whatsapp.received", "sms.received")],
     [rejected ? "Payment rejected by Admin, venue released" : "Payment approved by Admin", rejected ? at("booking.payment_reject") : b.payment?.paidAt],
     [rejected ? "Household told (WhatsApp or SMS)" : `Invoice ${b.receiptNo ?? ""} sent (WhatsApp or SMS)`, rejected ? at("whatsapp.rejected", "sms.rejected") : at("whatsapp.confirmed", "sms.confirmed")],
   ] : [
