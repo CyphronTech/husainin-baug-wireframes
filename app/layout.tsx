@@ -4,7 +4,11 @@ export const metadata = { title: "Hussaini Baug · Hall & Room Booking", descrip
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Table row height chosen in lib/density.tsx, applied before paint. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.density=localStorage.density||''}catch(e){}" }} />
+      </head>
       <body>{children}</body>
     </html>
   );

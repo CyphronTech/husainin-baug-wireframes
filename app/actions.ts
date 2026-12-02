@@ -4,7 +4,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { attachProof, audit, cancelPending, extendHold, decidePayment, createBooking, decideCancellation, deleteBlock, getBooking, markPaid, notify, requestCancellation, roomType, saveBlock } from "@/lib/booking";
-import { displayStatus } from "@/lib/format";
+import { displayStatus, fmt } from "@/lib/format";
 import { invalidate, readSectors as getSectors, readVenues as getVenues } from "@/lib/data";
 import { db } from "@/lib/firebase-admin";
 import { dateToIso } from "@/lib/misri";
@@ -71,7 +71,7 @@ export async function login(f: FormData) {
     failed.delete(username);
     if (!String(u.password).startsWith("scrypt$")) await db.doc(`users/${username}`).update({ password: hashPassword(password) });
     await startSession(username, f.get("remember") === "on");
-    return "/";
+    return "/?welcome=1"; // the admin approval toast shows once, right after sign-in
   });
 }
 
@@ -190,6 +190,14 @@ export async function submitPaymentProofPublic(f: FormData) {
     await notify((await getBooking(id))!, "received");
     return `/pay/${id}?msg=${encodeURIComponent(PROOF_SENT)}`;
   });
+}
+
+/** Admin top-bar notification: UPI payments waiting for approval, and the event dates they are for. */
+export async function pendingApprovals() {
+  await requireAdmin();
+  const [snap, { dmy }] = await Promise.all([db.collection("bookings").where("awaitingApproval", "==", true).get(), fmt()]);
+  const dates = [...new Set(snap.docs.map((d) => (d.data() as Booking).items[0].date))].sort();
+  return { count: snap.size, dates: dates.map((d) => dmy(d)) };
 }
 
 export async function decidePaymentAction(f: FormData) {
