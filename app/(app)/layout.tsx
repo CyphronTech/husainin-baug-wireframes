@@ -21,9 +21,9 @@ export default async function AppLayout({ children, modal }: { children: React.R
         <Nav admin={user.role === "admin"} />
       </aside>
       <div className="main">
-        <div className="top noprint justify-end">
+        <div className="top noprint justify-end appbar">
           {toApprove && <ApprovalBell initial={toApprove} />}
-          <Link href="/book" className="btn primary btn-icon"><Icon name="plus" />New booking</Link>
+          <Link href="/book" className="btn primary btn-icon cta-win" aria-label="New booking"><Icon name="plus" /><span className="cta-swap" aria-hidden="true"><span>New booking</span><span>Lock it in!</span></span></Link>
           <form action={logout} className="chip">
             <span className="chip-avatar" aria-hidden="true">{initials}</span>
             <span className="chip-who">{user.name}<small>{user.role === "admin" ? "Admin" : sector}</small></span>

@@ -86,7 +86,7 @@ table:not(.cal) td:empty:not(.acts)::after { content: "—"; color: var(--text-m
 .side nav a { display: block; color: var(--white); text-decoration: none; padding: 10px var(--space-3); border-radius: var(--radius); margin-bottom: var(--space-1); }
 .side nav a:hover { background: var(--sidebar-hover); }
 .side nav a[aria-current="page"] { background: var(--sidebar-active); font-weight: var(--weight-semibold); }
-.main { padding: var(--space-7); min-width: 0; }
+.main { --main-pad: var(--space-7); padding: var(--main-pad); min-width: 0; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: var(--space-5); gap: var(--space-3); }
 .grid { display: grid; gap: var(--space-5); }
 .g4 { grid-template-columns: repeat(4, 1fr); } .g2 { grid-template-columns: 1.6fr 1fr; } .g2e { grid-template-columns: 1fr 1fr; }
@@ -250,8 +250,21 @@ a.pill:hover { border-color: var(--text); }
 .chat { background: var(--chat-bg); border-radius: var(--radius-lg); padding: var(--space-3); display: grid; gap: 10px; }
 .chat .bubble { background: var(--surface); border-radius: var(--radius); padding: 10px var(--space-3); white-space: pre-line; font-size: var(--text-md); }
 .receipt { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: var(--space-4); line-height: 1.8; }
-.timeline { margin: 0; padding-left: var(--space-5); line-height: 2; }
+/* Progress train: stations on one track; filled = done, ringed = next, hollow = later. */
+.timeline { margin: 0; padding: 0; list-style: none; }
+.timeline li { position: relative; display: flex; gap: var(--space-3); padding-bottom: var(--space-4); line-height: 1.4; }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
+.timeline li.done:not(:last-child)::before { background: var(--accent); }
+.timeline .stop { flex: none; width: 28px; height: 28px; border-radius: var(--radius-full); display: grid; place-items: center; font-size: var(--text-sm); font-weight: var(--weight-bold); border: 2px solid var(--line); background: var(--surface); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.timeline .done .stop { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.timeline .now .stop { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--info-bg); animation: stop-pulse 2s ease-in-out infinite; }
+.timeline li > span:last-child { padding-top: 3px; }
+.timeline .now { font-weight: var(--weight-semibold); }
+.timeline .now .sub { color: var(--accent); font-weight: var(--weight-semibold); }
 .timeline .todo { color: var(--text-muted); }
+@keyframes stop-pulse { 50% { box-shadow: 0 0 0 7px var(--info-bg); } }
+@media (prefers-reduced-motion: reduce) { .timeline .now .stop { animation: none; } }
 
 /* ── Responsive / print (last, so they override the rules above) ──────────────────────────────────────── */
 @media (max-width: 900px) {
@@ -262,7 +275,7 @@ a.pill:hover { border-color: var(--text); }
   .side nav a { white-space: nowrap; margin: 0; }
   .shell { grid-template-rows: auto 1fr; } /* short pages: spare height goes to the content, not the header */
   .g4, .g2, .g2e { grid-template-columns: 1fr 1fr; }
-  .main { padding: var(--space-4); }
+  .main { --main-pad: var(--space-4); }
   .pill { min-height: 32px; line-height: 30px; }
   input, select, textarea, .datefield-btn { font-size: 16px; } /* under 16px, iPhone Safari zooms in on focus */
 }
@@ -572,3 +585,39 @@ dialog.paid-pop::backdrop { background: rgb(0 0 0 / 0.55); }
 .pay-online .btn { width: 100%; }
 .pay-online .muted { font-size: .85rem; text-align: center; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+
+/* Admin dashboard (app/(app)/page.tsx): to-do first, KPIs, calendar, then folded reference. */
+.todo h2 { display: inline-flex; align-items: center; gap: var(--space-2); }
+.count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--radius-full); background: var(--highlight); color: var(--white); font-size: var(--text-sm); font-weight: var(--weight-bold); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.all-clear { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-muted); }
+.all-clear > span { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--info-bg); color: var(--accent); }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+.kpis > .card { margin-bottom: 0; padding: var(--space-4) var(--space-5); }
+.kpi-link { display: block; color: inherit; text-decoration: none; transition: border-color 150ms, box-shadow 150ms; }
+.kpi-link > .icon { position: absolute; top: var(--space-4); right: var(--space-4); color: var(--text-muted); transition: transform 150ms ease-out; }
+.kpi-link:hover { border-color: var(--border-strong); box-shadow: 0 2px 8px rgb(0 0 0 / 0.06); }
+.kpi-link:hover > .icon { transform: translateX(3px); color: var(--accent); }
+.kpi-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 720px) { .kpis { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) { .kpis { grid-template-columns: 1fr; } }
+.folds { padding-block: var(--space-2); }
+.folds > .collapsible + .collapsible { border-top: 1px solid var(--line); }
+.folds > .collapsible { padding-block: var(--space-2); }
+.folds > .collapsible > summary > h3 { margin-right: auto; }
+
+/* Primary CTA: label swaps to a win phrase on hover/focus, the plus spins on a loop. Both labels share one grid cell so width never jumps. */
+.cta-swap { display: inline-grid; overflow: hidden; }
+.cta-swap > span { grid-area: 1 / 1; text-align: center; transition: transform 220ms cubic-bezier(.2,.8,.2,1), opacity 180ms; }
+.cta-swap > span + span { transform: translateY(110%); opacity: 0; }
+.cta-win:is(:hover, :focus-visible) .cta-swap > span:first-child { transform: translateY(-110%); opacity: 0; }
+.cta-win:is(:hover, :focus-visible) .cta-swap > span + span { transform: none; opacity: 1; }
+.cta-win:is(:hover, :focus-visible) > .icon { animation: cta-spin 1.1s cubic-bezier(.6,0,.3,1) infinite; }
+@keyframes cta-spin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(90deg) scale(1.15); } 100% { transform: rotate(180deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .cta-swap > span, .cta-swap > span + span, .cta-win:is(:hover, :focus-visible) .cta-swap > span:first-child { transform: none; transition: opacity 120ms; }
+  .cta-win:is(:hover, :focus-visible) > .icon { animation: none; }
+}
+
+/* App bar: white strip across the content column, stays put while the page scrolls. Bleeds over .main padding. */
+.appbar { position: sticky; top: 0; z-index: 10; margin: calc(-1 * var(--main-pad)) calc(-1 * var(--main-pad)) var(--space-6); padding: var(--space-3) var(--main-pad); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+@media (max-width: 640px) { table:not(.cal) td .nowrap { white-space: normal; } } /* phone card rows: long dates wrap instead of spilling out */

@@ -2,7 +2,7 @@ import { Icon } from "@/lib/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { decidePaymentAction, releaseBooking, resendLink, uploadPaymentProof } from "@/app/actions";
-import { getBooking, messageValues } from "@/lib/booking";
+import { getBooking } from "@/lib/booking";
 import { rows } from "@/lib/data";
 import { db } from "@/lib/firebase-admin";
 import { displayStatus, fmt, inr, SLOT_LABEL } from "@/lib/format";
@@ -10,7 +10,6 @@ import { requireUser } from "@/lib/session";
 import type { Booking, Cancellation } from "@/lib/types";
 import { Badge, Msg, type SP } from "@/lib/ui";
 import { Submit } from "@/lib/submit";
-import { fileHref } from "@/lib/b2";
 import { PaidWatcher } from "./paid-watcher";
 import { UpiPayButton } from "./upi-pay-button";
 import { PayOnline, ProofForm, ProofView } from "./proof-form";
@@ -18,19 +17,8 @@ import { UPI } from "@/lib/upi";
 
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) : "");
 
-/** Message previews mirror the approved WhatsApp templates (lib/whatsapp.ts). */
-const PREVIEW = {
-  hold: ([name, no, what, amt, mins, url]: string[]) => [`Booking on hold: ${no}`, `Dear ${name}, ${what} is held for you. Please pay ${amt} within ${mins} minutes:\n${url}\n— Hussaini Baug`],
-  confirmed: ([, no, what, amt, url]: string[]) => [`Booking confirmed: ${no}`, `Payment of ${amt} received. ${what}.\nReceipt (PDF): ${url}\n— Hussaini Baug`],
-  cancelled: ([name, no, what, refund]: string[]) => [`Booking cancelled: ${no}`, `Dear ${name}, your booking ${what} is cancelled. Refund: ${refund}.\n— Hussaini Baug`],
-  reminder: ([name, no, what, date, days]: string[]) => [`Booking reminder: ${no}`, `Dear ${name}, your booking starts in ${days} days, on ${date}: ${what}.\n— Hussaini Baug`],
-  received: ([name, no, what, amt, within]: string[]) => [`Payment received: ${no}`, `Dear ${name}, we have received your UPI payment of ${amt} for ${what}. Your booking is done; the office will send the confirmation and receipt within ${within}.
-— Hussaini Baug`],
-  rejected: ([name, no, what, reason]: string[]) => [`Booking not confirmed: ${no}`, `Dear ${name}, we could not verify your UPI payment for ${what}. Reason: ${reason}. The booking is cancelled; please contact the office.\n— Hussaini Baug`],
-};
-
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
-  const { dmy, dmyhm, summary } = await fmt();
+  const { dmy, summary } = await fmt();
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireUser()]);
   const b = await getBooking(id);
   // Household details are scoped to the booking's own Sector / Mohalla — enforced here, not just hidden in the UI.
@@ -41,7 +29,6 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     db.collection("cancellations").where("bookingId", "==", id).get().then(rows<Cancellation>),
     db.collection("audit").where("data.bookingId", "==", id).get().then((s) => s.docs.map((d) => d.data()).sort((x, y) => x.at.localeCompare(y.at))),
   ]);
-  const wa = log.filter((l) => /^(whatsapp|sms)\./.test(l.action) && !l.action.endsWith(".failed"));
   const at = (...actions: string[]) => log.find((l) => actions.includes(l.action))?.at;
   const rejected = b.rejectReason !== undefined;
   const steps: [string, string | undefined][] = b.proof ? [
@@ -63,7 +50,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       <div className="top"><h1>Payment and WhatsApp messages</h1></div>
       <Msg msg={sp.msg} />
       <PaidWatcher waiting={status === "On hold" || (status === "Awaiting approval" && user.role !== "admin")} paid={b.status === "confirmed"} no={b.no} amount={inr(b.amount)} />
-      <div className="grid g2e mb-5">
+      <div className="grid g2e">
         <div className="card stack">
           <h2 className="m0">Booking {b.no}</h2>
           <p className="m0">
@@ -130,55 +117,20 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <div className="card">
           <h2>Progress</h2>
           <ol className="timeline">
-            {steps.map(([label, when]) => <li key={label} className={when ? "" : "todo"}>{label}{when && ` (${hm(when)})`}</li>)}
+            {steps.map(([label, when], i) => {
+              const current = !when && steps.findIndex(([, w]) => !w) === i;
+              return (
+                <li key={label} className={when ? "done" : current ? "now" : "todo"} aria-current={current ? "step" : undefined}>
+                  <span className="stop" aria-hidden="true">{when ? <Icon name="check" size={14} /> : i + 1}</span>
+                  <span>{label}<span className="sub">{when ? hm(when) : current ? "Next" : "Pending"}</span></span>
+                </li>
+              );
+            })}
           </ol>
           <table className="mt-3">
             <thead><tr><th>Venue</th><th>Date</th><th>Slot</th><th>Rate</th></tr></thead>
             <tbody>{b.items.map((i) => <tr key={i.venueId + i.date}><td>{i.venueName}</td><td>{dmy(i.date)}</td><td>{SLOT_LABEL[i.slot]}</td><td>{inr(i.rate)}</td></tr>)}</tbody>
           </table>
-        </div>
-      </div>
-
-      <div className="grid g2e">
-        <div className="card">
-          <h2>Messages to the household</h2>
-          <div className="chat">
-            {wa.length === 0 && <span className="muted">No messages sent yet.</span>}
-            {wa.map((l, i) => {
-              const [channel, tpl] = l.action.split(".") as [string, keyof typeof PREVIEW];
-              const [title, body] = PREVIEW[tpl](l.data.values ?? messageValues(b as Booking, tpl));
-              return (
-                <div key={i} className="bubble">
-                  <span className="badge muted">{channel === "sms" ? "SMS" : "WhatsApp"}</span>{"\n"}<b>{title}</b>{"\n\n"}{body}
-                  <div className="muted text-right">{hm(l.at)}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="card">
-          <h2>Receipt preview</h2>
-          {b.receiptNo ? (
-            <>
-              <div className="receipt">
-                <b>Hussaini Baug</b><br />
-                <b>Invoice no.</b> {b.receiptNo} · <b>Booking</b> {b.no}<br />
-                <b>Household</b> {b.household.name} · HOF {b.household.hof} · {b.household.mobile}<br />
-                <b>Sector / Mohalla</b> {b.sectorName}<br />
-                <b>Venue</b> {summary(b.items)}<br />
-                <b>Amount paid</b> {inr(b.amount)} · {b.proof ? "UPI · approved by Admin" : <>{b.payment?.method?.toUpperCase()} (Razorpay) · {b.payment?.paymentId}</>}<br />
-                <b>Paid on</b> {dmyhm(b.payment?.paidAt)}<br />
-                Cancellation is subject to Admin approval and the trust&apos;s policy.
-              </div>
-              <div className="row mt-3">
-                <a className="btn btn-icon" href={fileHref(b.receiptUrl ?? `/r/${b.id}/pdf`)}><Icon name="download" />Download PDF</a>
-                <Link className="btn primary btn-icon" href="/my-bookings"><Icon name="list" />Go to my bookings</Link>
-              </div>
-            </>
-          ) : (
-            <p className="muted">The receipt is generated automatically once the payment is confirmed.</p>
-          )}
         </div>
       </div>
     </>
