@@ -1,7 +1,7 @@
 /* ── Tokens: primitives → semantic. Components read only semantic tokens. ─────────────────────────────── */
 :root {
   --green-900: #1f3b38; --green-800: #2f5a55; --green-700: #1f5e57; --green-800h: #174a44;
-  --amber-300: #f6c76a; --amber-50: #fff6dd; --orange-600: #c0541f; --orange-50: #fde4d3; --red-700: #a33333; --red-50: #fbeaea;
+  --amber-800: #7a4a00; --amber-300: #f6c76a; --amber-50: #fff6dd; --orange-600: #c0541f; --orange-50: #fde4d3; --red-700: #a33333; --red-50: #fbeaea;
   --mint-50: #e8efed; --sand-100: #ece5dd; --white: #fff;
   --grey-900: #1d1f1f; --grey-600: #5f6362; --grey-500: #8a8f8d; --grey-200: #e4e4e0; --grey-150: #e6e6e3; --grey-100: #f4f4f2;
 
@@ -34,6 +34,47 @@ h2 { font-size: var(--text-lg); margin: 0 0 var(--space-3); }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: var(--text-sm); color: var(--text-muted); font-weight: var(--weight-semibold); padding: var(--space-2); border-bottom: 1px solid var(--line); }
 td { padding: var(--space-2); border-bottom: 1px solid var(--line); vertical-align: top; }
+/* Data tables. Row height is a setting, not padding: compact 40, default 48, comfortable 56 (lib/density.tsx).
+   One hairline between rows, no stripes; the row under the pointer lights up. Numbers right on fixed-width digits, text left. */
+:root { --row-h: 48px; }
+html[data-density="compact"] { --row-h: 40px; }
+html[data-density="comfortable"] { --row-h: 56px; }
+table:not(.cal) tbody tr { height: var(--row-h); }
+/* one line per row in compact */
+html[data-density="compact"] table:not(.cal) .sub { display: inline; margin: 0 0 0 var(--space-2); }
+html[data-density="compact"] table:not(.cal) .truncate { display: inline-block; vertical-align: bottom; }
+table:not(.cal) td { padding-block: 4px; line-height: 1.4; vertical-align: middle; transition: background-color 120ms; }
+table:not(.cal) tbody tr:hover > td { background: var(--muted-bg); }
+table:not(.cal) td:empty:not(.acts)::after { content: "—"; color: var(--text-muted); } /* an empty cell is a question: answer it */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.sub { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--text-sm); white-space: nowrap; }
+.truncate { display: block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* full text in title=""; never on numbers */
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.card-head h2 { margin: 0; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--muted-bg); }
+.seg button { font: inherit; font-size: var(--text-sm); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: none; color: var(--text-muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: var(--weight-semibold); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Long tables scroll inside their own box, so the header row and first column stay pinned while you scroll either way. */
+.table-scroll { max-height: calc(100dvh - 140px); overflow: auto; }
+.table-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 0; box-shadow: inset 0 -1px var(--line); }
+.table-scroll th:first-child, .table-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 var(--line); }
+.table-scroll thead th:first-child { z-index: 3; }
+/* Row actions: small pills side by side, icon + word + colour, so meaning never rests on colour alone.
+   Receipt neutral, Resend green, Cancel red, Review amber. */
+.row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.act { font: inherit; font-size: var(--text-sm); font-weight: var(--weight-semibold); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); color: var(--text); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.act .icon { flex: none; color: var(--text-muted); }
+.act:hover { border-color: var(--border-strong); background: var(--muted-bg); }
+.act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.act.go { background: var(--info-bg); border-color: transparent; color: var(--accent); }
+.act.go:hover { border-color: var(--accent); }
+.act.stop { background: var(--danger-bg); border-color: transparent; color: var(--danger); }
+.act.stop:hover { border-color: var(--danger); }
+.act.look { background: var(--status-warn-bg); border-color: transparent; color: var(--status-warn-fg); }
+.act.look:hover { border-color: var(--text); }
+.act.go .icon, .act.stop .icon, .act.look .icon { color: currentColor; }
 
 /* ── Layout ───────────────────────────────────────────────────────────────────────────────────────────── */
 .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
@@ -125,8 +166,12 @@ input:disabled, select:disabled, textarea:disabled, input:read-only:not([type="c
 
 /* Status colours: one source for badges and calendar pills */
 .badge { display: inline-block; white-space: nowrap; border-radius: var(--radius-full); padding: 2px 10px; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
-.badge.ok { background: var(--status-ok-bg); color: var(--status-ok-fg); }
-.badge.warn { background: var(--status-warn-bg); color: var(--status-warn-fg); }
+/* Status: tinted pill with icon + word, same family as the row action pills (.act) but flat and smaller: a label, not a button. */
+.badge { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px 0 8px; line-height: 1.2; }
+.badge .icon { flex: none; }
+.badge.ok { background: var(--info-bg); color: var(--accent); }
+.badge.warn { background: var(--amber-50); color: var(--amber-800); box-shadow: inset 0 0 0 1px var(--amber-300); } /* dark amber text: 7:1 on amber-50 */
+.badge.bad { background: var(--danger-bg); color: var(--danger); }
 .badge.muted { background: var(--status-muted-bg); color: var(--status-muted-fg); }
 
 .legend { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); flex-wrap: wrap; }
@@ -159,6 +204,12 @@ a.pill:hover { border-color: var(--text); }
   .main table:not(.cal) td > * { grid-column: -2; }
   .main table:not(.cal) td:empty { display: none; }
   .main table:not(.cal) td:first-child { font-size: var(--text-lg); }
+  /* Phone cards: no pinning or fixed row height, no truncation. */
+  .main table:not(.cal) tr { height: auto; }
+  .table-scroll { max-height: none; overflow: visible; }
+  .table-scroll td:first-child { position: static; }
+  .truncate { max-width: none; white-space: normal; }
+  .row-acts { justify-content: flex-end; }
 }
 /* Filters fold behind a button on phones (lib/switch.tsx FilterFold) */
 .filter-btn { display: none; }

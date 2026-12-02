@@ -10,9 +10,12 @@ import { fmt, inr, slotSummary } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { Badge, Msg, type SP } from "@/lib/ui";
 import { fileHref } from "@/lib/b2";
+import { Density } from "@/lib/density";
 
 const STATUSES = ["On hold", "Awaiting approval", "Confirmed", "Cancellation requested", "Cancelled", "Payment rejected", "Completed", "Expired", "Refund due"];
 const PAGE_SIZE = 25;
+/** "02 Dec 2026 (23 Jumada II 1448)" → main date on one line, the other calendar muted beneath. */
+const split = (d: string) => { const m = d.match(/^(.*) \((.*)\)$/); return m ? [m[1], m[2]] : [d, ""]; };
 
 export default async function MyBookings({ searchParams }: { searchParams: SP }) {
   const { dmy, hijri } = await fmt();
@@ -47,22 +50,31 @@ export default async function MyBookings({ searchParams }: { searchParams: SP })
         </form>
       </div>
       <div className="card">
-        <h2>Bookings ({list.length})</h2>
+        <div className="card-head"><h2>Bookings ({list.length})</h2><Density /></div>
+        <div className="table-scroll">
         <table>
-          <thead><tr><th>Booking</th><th>Household</th><th>Venue(s)</th><th>Date(s)</th><th>Slot</th><th>Amount</th><th>Status</th><th>Created by</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Booking</th><th>Household</th><th>Venue(s)</th><th>Date &amp; slot</th><th className="num">Amount</th><th>Status</th><th>Created by</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((b) => {
               const dates = [...new Set(b.items.map((i) => i.date))];
+              const [a, aSub] = split(dmy(dates[0])), [z, zSub] = dates.length > 1 ? split(dmy(dates.at(-1))) : ["", ""];
               const mine = b.createdBy === user.uid;
               const crs = requests.filter((c) => c.bookingId === b.id);
+              const venues = [...new Set(b.items.map((i) => i.venueName))].join(" + ");
+              const acts = [
+                b.receiptNo && <a key="r" className="act" href={fileHref(b.receiptUrl ?? `/r/${b.id}/pdf`)} aria-label={`Receipt for ${b.no}`}><Icon name="receipt" size={16} />Receipt</a>,
+                b.shown === "On hold" && <form key="l" className="inline" action={resendLink}><input type="hidden" name="id" value={b.id} /><button className="act go" aria-label={`Resend payment link for ${b.no}`}><Icon name="send" size={16} />Resend</button></form>,
+                // Cancel opens the cancellation form (reason + confirm), so one click never cancels on its own.
+                b.shown === "Confirmed" && (mine || isAdmin) && <Link key="c" className="act stop" href={`/bookings/${b.id}/cancel`} aria-label={`Cancel booking ${b.no}`}><Icon name="x" size={16} />Cancel</Link>,
+                isAdmin && crs.some((c) => c.status === "awaiting") && <Link key="v" className="act look" href={`/bookings/${b.id}/cancel`} aria-label={`Review cancellation request for ${b.no}`}><Icon name="check" size={16} />Review</Link>,
+              ].filter(Boolean);
               return (
                 <tr key={b.id}>
                   <td><Link href={`/bookings/${b.id}`}>{b.no}</Link></td>
-                  <td>{b.household.name}<div className="muted">HOF {b.household.hof}</div></td>
-                  <td>{[...new Set(b.items.map((i) => i.venueName))].join(" + ")}</td>
-                  <td>{dates.length > 1 ? `${dmy(dates[0])} – ${dmy(dates.at(-1))}` : dmy(dates[0])}</td>
-                  <td>{slotSummary(b.items)}</td>
-                  <td>{b.shown === "Expired" ? "—" : inr(b.amount)}</td>
+                  <td><span className="truncate" title={b.household.name}>{b.household.name}</span><span className="sub">HOF {b.household.hof}</span></td>
+                  <td><span className="truncate" title={venues}>{venues}</span></td>
+                  <td><span className="nowrap">{z ? `${a} – ${z}` : a} · {slotSummary(b.items)}</span>{aSub && <span className="sub">{z ? `${aSub} – ${zSub}` : aSub}</span>}</td>
+                  <td className="num">{b.shown === "Expired" ? "—" : inr(b.amount)}</td>
                   <td>
                     <Badge s={b.shown} />
                     {crs.map((c) => (
@@ -70,17 +82,13 @@ export default async function MyBookings({ searchParams }: { searchParams: SP })
                     ))}
                   </td>
                   <td>{mine ? "You" : b.createdByName}</td>
-                  <td>
-                    {b.receiptNo && <a href={fileHref(b.receiptUrl ?? `/r/${b.id}/pdf`)}>Receipt</a>}{" "}
-                    {b.shown === "On hold" && <form className="inline" action={resendLink}><input type="hidden" name="id" value={b.id} /><button className="link btn-icon"><Icon name="send" size={16} />Resend link</button></form>}{" "}
-                    {b.shown === "Confirmed" && (mine || isAdmin) && <Link href={`/bookings/${b.id}/cancel`}>Request cancellation</Link>}{" "}
-                    {isAdmin && crs.some((c) => c.status === "awaiting") && <Link href={`/bookings/${b.id}/cancel`}>Review</Link>}
-                  </td>
+                  <td className="acts">{acts.length > 0 && <span className="row-acts">{acts}</span>}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        </div>
         {pages > 1 && (
           <nav className="row items-center justify-end mt-3" aria-label="Pagination">
             {page > 1 ? <Link className="btn btn-icon" href={pageHref(page - 1)}><Icon name="back" />Previous</Link> : <button className="btn btn-icon" disabled><Icon name="back" />Previous</button>}

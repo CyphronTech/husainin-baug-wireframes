@@ -1,4 +1,5 @@
 import { Fragment, type ComponentProps, type ReactNode } from "react";
+import { Icon, type IconName } from "@/lib/icons";
 
 /** Native details/summary: keyboard and screen-reader support built in, works in server components. */
 export const Collapsible = ({ title, className = "", children, ...props }: { title: ReactNode } & Omit<ComponentProps<"details">, "title">) => (
@@ -14,10 +15,17 @@ export function Msg({ msg }: { msg?: string }) {
 
 const OK = ["confirmed", "paid", "approved", "active"];
 const WARN = ["on hold", "pending", "awaiting", "awaiting approval", "cancellation requested", "refund due"];
-/** Tone comes from the status word; anything unlisted (cancelled, expired, completed, …) is muted. */
+const BAD = ["cancelled", "payment rejected", "rejected", "failed"];
+/** Shorter words on the pill only; filters and links keep the full status. */
+const SHORT: Record<string, string> = { "payment rejected": "Rejected", "awaiting approval": "Awaiting" };
+const ICON: Record<string, IconName> = { "refund due": "wallet", "cancellation requested": "x", completed: "check" };
+/** Tone comes from the status word; anything unlisted (expired, completed, …) is muted. Icon + word + tint, like the row action pills. */
 export const Badge = ({ s }: { s: string }) => {
   const k = s.toLowerCase();
-  return <span className={`badge ${OK.includes(k) ? "ok" : WARN.includes(k) ? "warn" : "muted"}`}>{s[0].toUpperCase() + s.slice(1)}</span>;
+  const tone = OK.includes(k) ? "ok" : WARN.includes(k) ? "warn" : BAD.includes(k) ? "bad" : "muted";
+  const icon = ICON[k] ?? ({ ok: "check", warn: "clock", bad: "x", muted: "clock" } as const)[tone];
+  const text = SHORT[k] ?? s[0].toUpperCase() + s.slice(1);
+  return <span className={`badge ${tone}`} title={text !== s ? s : undefined}><Icon name={icon} size={14} />{text}</span>;
 };
 export type SP = Promise<Record<string, string | undefined>>;
 
