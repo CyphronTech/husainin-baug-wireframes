@@ -420,6 +420,21 @@ a.hh-pick:hover { border-color: var(--accent); background: var(--info-bg); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .navprog.on .navprog-bar { animation: none; transform: scaleX(0.6); } .spinner { animation-duration: 2s; } }
 .top > .btn, .chip-out, .chip-who { white-space: nowrap; }
+/* Admin top bar: round bell, same height as the button and account chip beside it, count pinned top-right. */
+.bell { position: relative; flex: none; width: var(--control-h); height: var(--control-h); display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); transition: background-color 150ms; }
+.bell:hover { background: var(--muted-bg); }
+/* Sign-in toast: drops in under the top bar, then flies into the bell (approval-bell.tsx animates the exit). */
+.approval-toast { position: fixed; z-index: 60; top: 76px; right: var(--space-5); width: min(360px, calc(100vw - 2 * var(--space-4))); display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 12px 32px rgb(0 0 0 / 0.14); animation: toast-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.approval-toast b { display: block; }
+.approval-toast p { margin: 4px 0 var(--space-3); color: var(--text-muted); font-size: var(--text-sm); }
+.approval-toast .btn { min-height: 36px; }
+.approval-toast-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--warn-bg); color: var(--highlight); }
+.approval-toast-x { flex: none; margin-left: auto; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-full); background: none; color: var(--text-muted); cursor: pointer; }
+.approval-toast-x:hover { background: var(--muted-bg); color: var(--text); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
+@media (prefers-reduced-motion: reduce) { .approval-toast { animation: none; } }
+@media (max-width: 520px) { .approval-toast { right: var(--space-4); top: 68px; } }
+.bell-count { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--radius-full); border: 2px solid var(--bg, var(--white)); background: var(--highlight); color: var(--white); font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 16px; text-align: center; }
 @media (max-width: 520px) { .top > .btn { padding: 0 var(--space-3); } .chip-who { display: none; } }
 .side nav a { display: flex; align-items: center; gap: var(--space-3); }
 .side nav a .icon { flex: none; opacity: 0.85; }

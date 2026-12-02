@@ -22,22 +22,22 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const monthDays = datesBetween(monthStart, new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7), 0)).toISOString().slice(0, 10));
   const in7 = addDays(t, 6);
 
-  const [venues, monthLocks, upcomingLocks, paid, pendingCr, blocks, toApprove] = await Promise.all([
+  const [venues, monthLocks, upcomingLocks, paid, pendingCr, blocks, toApprove, toCancel] = await Promise.all([
     getVenues(),
     db.collection("locks").where("date", ">=", monthStart).where("date", "<=", monthDays.at(-1)).get(),
     db.collection("locks").where("date", ">=", t).where("date", "<=", in7).get(),
     db.collection("bookings").where("payment.paidAt", ">=", istMidnight(monthStart)).get(),
     db.collection("cancellations").where("status", "==", "awaiting").count().get(),
     db.collection("blocks").where("to", ">=", t).get(),
-    db.collection("bookings").where("awaitingApproval", "==", true).count().get(),
+    db.collection("bookings").where("awaitingApproval", "==", true).get(),
+    db.collection("bookings").where("cancelRequested", "==", true).get(),
   ]);
 
   const ml = monthLocks.docs.map((d) => d.data() as Lock).filter((l) => l.kind === "booking" && isLive(l));
   const ul = upcomingLocks.docs.map((d) => d.data() as Lock).filter((l) => l.kind === "booking" && isLive(l));
   const upcomingIds = [...new Set(ul.map((l) => l.refId))];
-  const upcoming = upcomingIds.length
-    ? (await db.getAll(...upcomingIds.map((id) => db.doc(`bookings/${id}`)))).map((d) => ({ id: d.id, ...d.data() }) as Booking).sort((a, b) => a.items[0].date.localeCompare(b.items[0].date))
-    : [];
+  // Admin to-do: UPI payments to approve and cancellation requests to decide, soonest event first.
+  const actions = [...rows<Booking>(toApprove), ...rows<Booking>(toCancel)].sort((a, b) => a.items[0].date.localeCompare(b.items[0].date));
   const collected = rows<Booking>(paid).filter((b) => b.status === "confirmed").reduce((s, b) => s + b.amount, 0);
   // Miqaat list follows the month picked in the calendar above (Misri or English month, per the user).
   const shownMonth = monthOf(weekStart(sp));
@@ -50,7 +50,6 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   return (
     <>
       <div className="top"><h1>Admin dashboard</h1></div>
-      {toApprove.data().count > 0 && <p className="alert warn">{toApprove.data().count} UPI payment{toApprove.data().count > 1 ? "s" : ""} waiting for your approval. <Link href="/my-bookings?status=Awaiting+approval">Review</Link></p>}
       <div className="grid g4 mb-5">
         <div className="card"><div className="muted">Bookings this month</div><div className="stat">{new Set(ml.map((l) => l.refId)).size}</div></div>
         <div className="card"><div className="muted">Upcoming events (next 7 days)</div><div className="stat">{upcomingIds.length}</div></div>
@@ -60,11 +59,12 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
 
       <div className="grid g2 mb-5">
         <div className="card">
-          <h2>Upcoming bookings</h2>
+          <h2>Action required</h2>
           <table>
             <thead><tr><th>Date</th><th>Venue</th><th>Slot</th><th>Household</th><th>Sector / Mohalla</th><th>Status</th></tr></thead>
             <tbody>
-              {upcoming.map((b) => (
+              {!actions.length && <tr><td colSpan={6} className="muted">Nothing needs your action.</td></tr>}
+              {actions.map((b) => (
                 <tr key={b.id}>
                   <td>{dmy(b.items[0].date)}</td>
                   <td><Link href={`/bookings/${b.id}`}>{[...new Set(b.items.map((i) => i.venueName))].join(", ")}</Link></td>

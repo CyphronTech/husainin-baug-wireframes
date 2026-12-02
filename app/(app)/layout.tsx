@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { logout } from "@/app/actions";
+import { logout, pendingApprovals } from "@/app/actions";
 import { getSectors } from "@/lib/data";
 import { Icon } from "@/lib/icons";
 import { NavProgress } from "@/lib/nav-progress";
 import { TrackPage } from "@/lib/modal";
 import { requireUser } from "@/lib/session";
 import { Nav } from "./nav";
+import { ApprovalBell } from "./approval-bell";
 import { TableLabels } from "@/lib/table-labels";
 
 export default async function AppLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const [user, sectors] = await Promise.all([requireUser(), getSectors()]);
+  const toApprove = user.role === "admin" ? await pendingApprovals() : null;
   const sector = user.sectorId ? sectors.find((s) => s.id === user.sectorId)?.name : null;
   const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
@@ -20,6 +22,7 @@ export default async function AppLayout({ children, modal }: { children: React.R
       </aside>
       <div className="main">
         <div className="top noprint justify-end">
+          {toApprove && <ApprovalBell initial={toApprove} />}
           <Link href="/book" className="btn primary btn-icon"><Icon name="plus" />New booking</Link>
           <form action={logout} className="chip">
             <span className="chip-avatar" aria-hidden="true">{initials}</span>
